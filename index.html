@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Willow Clinic · Appointments</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f1;color:#193c35;font:16px/1.5 "Segoe UI",sans-serif}
+header,main{width:min(1050px,91%);margin:auto;display:flex;align-items:center;justify-content:space-between}
+header{padding:26px 0;border-bottom:1px solid #ccd8cf;font-size:21px;letter-spacing:-.6px}
+b span{display:inline-grid;place-items:center;background:#126552;color:white;border-radius:12px;width:36px;height:36px;margin-right:8px}
+a{font-size:14px;color:inherit;letter-spacing:0}main{padding:6vh 0;gap:6%}
+aside{width:39%}small{font-weight:650;letter-spacing:2px;font-size:11px}
+h1{font:normal clamp(42px,5vw,69px)/1.04 Georgia;letter-spacing:-2px;margin:18px 0}
+p{color:#536960;max-width:340px}svg{width:90%;max-height:220px;margin-top:20px}
+form{flex:1;background:white;padding:clamp(22px,4vw,42px);border-radius:24px;box-shadow:0 12px 48px #173f3210;border:1px solid #dbe4dc}
+h2{margin:0;font-size:22px;letter-spacing:-.6px}
+label,.label{display:block;font-size:14px;font-weight:600;margin:19px 0 7px}
+input,select,button{font:inherit;color:inherit;border:1px solid #ccd9d2;background:white;padding:12px;border-radius:10px;width:100%;min-width:0}
+button,select{cursor:pointer}button:hover{background:#eff6ee}
+#times,.row{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.row{grid-template-columns:1fr 1fr}.row div{min-width:0}
+button[aria-pressed=true],#submit{background:#126552;color:white;border-color:#126552}
+#submit{margin-top:24px;font-weight:600}#submit:hover{background:#104e41}#submit:disabled{opacity:.55;cursor:default}
+footer{font-size:13px;color:#61756d;margin-top:14px;text-align:center}
+output{display:block;font-weight:600;margin-top:12px}output:empty{display:none}
+@media(max-width:760px){main{display:block;padding:26px 0}aside{width:100%}svg{display:none}h1{margin:8px 0}form{margin-top:24px}.row{display:block}}
+</style>
+<header><b><span>✚</span>Willow Clinic</b><a href="/docs">API docs ↗</a></header>
+<main>
+<aside><small>OUTPATIENT CARE</small>
+<h1>Book your appointment</h1>
+<p>Choose a doctor and a time that works for you. Your visit is confirmed as soon as you book.</p>
+<svg viewBox="0 0 360 210" aria-hidden="true">
+<circle cx="255" cy="65" r="44" fill="#f4c879"/>
+<path fill="#c8dfcb" d="M0 162Q92 32 212 124T360 119V205H0Z"/>
+<path fill="#81b39b" d="M0 193Q88 200 200 139T360 116V205H0Z"/>
+<path fill="#fffaf0" d="M72 205V85H225V205Z"/><path fill="#deeee4" d="M225 85L282 110V205H225Z"/>
+<path fill="#206552" d="M63 77H228L289 104V115L225 91H63Z M131 205V158H168V205Z M139 101H153V114H166V128H153V141H139V128H126V114H139Z"/>
+<path stroke="#83ad9e" stroke-width="16" d="M99 157V183M198 157V183M245 130V160M267 138V168"/>
+<g fill="#347761"><ellipse cx="52" cy="153" rx="22" ry="43"/><ellipse cx="300" cy="160" rx="18" ry="36"/></g>
+<path stroke="#194e40" stroke-width="4" d="M52 148V205M300 156V205M0 205H360"/>
+</svg></aside>
+<form id="booking">
+<h2>Visit details</h2>
+<label for="doctor">Doctor</label><select id="doctor" required></select>
+<label for="day">Available dates</label><select id="day" required></select>
+<div class="label">Time · 30 min visit</div><div id="times" role="group" aria-label="Time"></div>
+<div class="row"><div><label for="patient">Full name</label><input required id="patient" maxlength="100" placeholder="Patient name" pattern=".*\S.*"></div>
+<div><label for="phone">Phone number</label><input required type="tel" id="phone" pattern="[+]?[0-9]{7,15}" title="7 to 15 digits, optional leading +" placeholder="Phone number"></div></div>
+<button id="submit" disabled>Book appointment →</button>
+<output id="notice" aria-live="polite"></output>
+<footer>Local demo · Use fictional patient details only</footer>
+</form></main>
+<script>
+const $=id=>document.getElementById(id)
+const doctor=$('doctor'), day=$('day'), times=$('times'), submit=$('submit'), notice=$('notice')
+let slots=[], chosen, generation=0
+async function api(path,options){
+ const response=await fetch('/api/'+path,options)
+ if(!response.ok)throw Error(response.status===409?'Time unavailable. Choose another slot.':'Request failed. Check your details and try again.')
+ return response.json()
+}
+function showTimes(){
+ times.replaceChildren()
+ chosen=null
+ submit.disabled=true
+ for(const slot of slots.filter(s=>s.starts_at.startsWith(day.value))){
+  const button=document.createElement('button')
+  button.type='button'
+  button.textContent=slot.starts_at.slice(11)
+  button.setAttribute('aria-pressed','false')
+  button.onclick=()=>{
+   for(const b of times.children)b.setAttribute('aria-pressed',String(b===button))
+   chosen=slot.id
+   notice.textContent=''
+   submit.disabled=false
+  }
+  times.append(button)
+ }
+}
+async function refresh(message=''){
+ const version=++generation, previous=day.value
+ slots=[]
+ day.replaceChildren()
+ showTimes()
+ notice.textContent=message
+ try{
+  const available=await api('availability?doctor_id='+doctor.value)
+  if(version!==generation)return
+  slots=available
+  for(const date of new Set(slots.map(s=>s.starts_at.slice(0,10)))){
+   const label=new Date(date+'T12:00').toLocaleDateString('en-GB',{dateStyle:'full'})
+   day.add(new Option(label,date,false,date===previous))
+  }
+  if(!slots.length)day.add(new Option('No available dates',''))
+  showTimes()
+ }catch(e){notice.textContent=message+' '+e.message}
+}
+doctor.onchange=()=>refresh()
+day.onchange=()=>{notice.textContent='';showTimes()}
+$('booking').onsubmit=async event=>{
+ event.preventDefault()
+ if(!chosen||submit.disabled)return
+ const time=day.value+' at '+slots.find(s=>s.id===chosen).starts_at.slice(11)
+ for(const field of $('booking').elements)field.disabled=true
+ let message
+ try{
+  const receipt=await api('book',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({name:$('patient').value,phone:$('phone').value,slot_id:chosen})})
+  message='Confirmed · Visit #'+receipt.id+' with '+doctor.selectedOptions[0].text.split(' · ')[0]+' on '+time
+  $('patient').value=$('phone').value=''
+ }catch(e){message=e.message}
+ for(const field of $('booking').elements)field.disabled=false
+ await refresh(message)
+}
+api('doctors').then(list=>{
+ for(const d of list)doctor.add(new Option(d.name+' · '+d.specialty,d.id))
+ if(list.length)refresh()
+ else notice.textContent='No doctors available.'
+}).catch(e=>notice.textContent=e.message)
+</script></html>
